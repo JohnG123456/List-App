@@ -783,7 +783,10 @@ export default function Home() {
           progress: null,
           profile: null,
           suggested_by: null,
-          due_on: null,
+          // A to-do added straight to the list is for today; leaving it
+          // undated parked it under Whenever, to be moved by hand every time.
+          // Only lists sorted by due day get one: groceries and shows don't.
+          due_on: list.group_by === "due" ? localDateKey() : null,
         }))
       );
 
