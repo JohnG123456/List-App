@@ -220,6 +220,11 @@ export async function POST(request: Request) {
   const body = await request.json();
   const text: unknown = body?.text;
   const activeGroup: string | null = body?.activeGroup ?? null;
+  // The person's own date, so "tomorrow" is right before 8am in Perth.
+  const today =
+    typeof body?.today === "string" && /^\d{4}-\d{2}-\d{2}$/.test(body.today)
+      ? body.today
+      : new Date().toISOString().slice(0, 10);
 
   if (typeof text !== "string" || !text.trim()) {
     return NextResponse.json({ error: "Missing text" }, { status: 400 });
@@ -306,7 +311,7 @@ export async function POST(request: Request) {
     ),
     "",
     activeGroup ? `They are currently looking at the "${activeGroup}" pill.` : "",
-    `Today is ${new Date().toISOString().slice(0, 10)}. Fill in a due day only`,
+    `Today is ${today}. Fill in a due day only`,
     "when they actually said when: today, tomorrow, Friday, before the weekend.",
     "No day mentioned means no due day, rather than a guess.",
     "If they say which day a show's new episodes come out (\"new Severance",

@@ -694,7 +694,13 @@ export default function Home() {
       const res = await fetch("/api/capture", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ text, activeGroup: activeGroupRef.current }),
+        // The phone's own date: the server runs on UTC, which is still
+        // yesterday in Perth until 8am.
+        body: JSON.stringify({
+          text,
+          activeGroup: activeGroupRef.current,
+          today: localDateKey(),
+        }),
       });
       const data = await res.json();
       if (data.via) setVia(data.via);
@@ -704,7 +710,16 @@ export default function Home() {
         setAnswer(data.answer);
         speak(data.answer);
       } else if (data.intent === "add") {
-        await applyAdd(data.items);
+        // A to-do with no day said is for today, the same as a direct add,
+        // rather than parked under Whenever. Only lists sorted by due day.
+        const today = localDateKey();
+        await applyAdd(
+          (data.items as NewItem[]).map((item) =>
+            !item.due_on && listById(item.list_id)?.group_by === "due"
+              ? { ...item, due_on: today }
+              : item
+          )
+        );
       } else if (data.intent === "update") {
         await applyUpdate(data.updates);
       } else if (data.intent === "do") {
