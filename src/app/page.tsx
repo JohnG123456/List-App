@@ -45,6 +45,7 @@ import {
   initialsFor,
   initialsFromEmail,
   isSnoozed,
+  canRecommend,
   listsInGroup,
   localDateKey,
   profileInitials,
@@ -872,14 +873,18 @@ export default function Home() {
       setError("Could not tell which item that was about.");
       return;
     }
-    showUpdateReceipt(before);
+    // Where a move sent things, so the receipt says so and jumps there.
+    const moved = updates.find(
+      (u) => u.list_id && before.get(u.item_id)?.list_id !== u.list_id
+    );
+    showUpdateReceipt(before, moved?.list_id);
   }
 
   /** Saves each update, returning every changed item as it was before. */
   async function saveUpdates(updates: ItemUpdate[]) {
     const before = new Map<string, Item>();
 
-    for (const update of updates) {
+    for (let update of updates) {
       const existing = items.find((i) => i.id === update.item_id);
       if (!existing) continue;
       before.set(existing.id, existing);
@@ -901,6 +906,26 @@ export default function Home() {
       if (update.watcher !== undefined) patch.watcher = update.watcher;
       if (update.recommended !== undefined) patch.recommended = update.recommended;
       if (update.recommend_note !== undefined) patch.recommend_note = update.recommend_note;
+
+      // Moving list works like the move button: arriving on an archive ticks
+      // it off, leaving one un-ticks it, unless the update says otherwise.
+      if (update.list_id && update.list_id !== existing.list_id) {
+        const target = listById(update.list_id);
+        const source = listById(existing.list_id);
+        if (target) {
+          patch.list_id = target.id;
+          if (update.done === null) {
+            if (target.is_archive && !existing.done) update = { ...update, done: true };
+            else if (source?.is_archive && !target.is_archive && existing.done) {
+              update = { ...update, done: false };
+            }
+          }
+          // Nothing on Didn't like stays recommended.
+          if (!canRecommend(target) && (patch.recommended ?? existing.recommended)) {
+            patch.recommended = false;
+          }
+        }
+      }
       if (update.done !== null) {
         patch.done = update.done;
         patch.done_at = update.done ? new Date().toISOString() : null;
@@ -918,19 +943,20 @@ export default function Home() {
         prev.map((i) => (i.id === existing.id ? { ...i, ...patch } : i))
       );
       setFreshIds((prev) => new Set(prev).add(existing.id));
-      setFreshListIds((prev) => new Set(prev).add(existing.list_id));
+      setFreshListIds((prev) => new Set(prev).add(patch.list_id ?? existing.list_id));
     }
 
     return before;
   }
 
   /** "Updated ..." with one undo that puts every item in `before` back. */
-  function showUpdateReceipt(before: Map<string, Item>) {
+  function showUpdateReceipt(before: Map<string, Item>, movedTo?: string) {
     const first = [...before.values()][0];
-    const list = listById(first.list_id);
+    const list = listById(movedTo ?? first.list_id);
+    const names = [...before.values()].map((i) => i.text).join(", ");
 
     setReceipt({
-      message: `Updated ${[...before.values()].map((i) => i.text).join(", ")}`,
+      message: movedTo && list ? `Moved ${names} to ${list.name}` : `Updated ${names}`,
       jumps: list ? [{ group: list.group_name, label: `Go to ${list.name}` }] : [],
       undo: async () => {
         for (const original of before.values()) {
@@ -965,6 +991,7 @@ export default function Home() {
               ...(original.release_checked_at !== undefined
                 ? { release_checked_at: original.release_checked_at }
                 : {}),
+              list_id: original.list_id,
               done: original.done,
               done_at: original.done_at,
               done_by: original.done_by,

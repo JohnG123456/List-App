@@ -131,13 +131,19 @@ const ROUTE_TOOL: Anthropic.Tool = {
                 "Their reason for recommending it, in a short line in their own " +
                 "words, or empty to leave alone.",
             },
+            move_to_list_id: {
+              type: "string",
+              description:
+                "The id of the list to move it to, when they want it on a " +
+                "different list. Empty to leave it where it is.",
+            },
             done: {
               type: "string",
               enum: ["done", "not_done", "unchanged"],
               description: "Whether this ticks the item off.",
             },
           },
-          required: ["item_id", "text", "qty", "service", "progress", "profile", "due_on", "airs_on", "watcher", "recommended", "recommend_note", "done"],
+          required: ["item_id", "text", "qty", "service", "progress", "profile", "due_on", "airs_on", "watcher", "recommended", "recommend_note", "move_to_list_id", "done"],
         },
       },
       answer: {
@@ -315,6 +321,11 @@ export async function POST(request: Request) {
     "worth it\") tags it: an update with recommended yes and their reason as",
     "the note, or recommended true when adding it. Never recommend a show on",
     "its own initiative.",
+    "Moving something to another list is an update with move_to_list_id. When",
+    "they say they didn't like a show, gave up on it, or stopped watching it",
+    "because it wasn't any good, move it to the Didn't like list if there is",
+    "one, and set recommended to no. Finishing a show they liked is not this:",
+    "that goes to Watched. \"Move X to Y\" moves it to the list named Y.",
     "",
     "Ticking a single item off, switching list, and reading a list aloud are",
     "handled before this point, so anything arriving here needed more than a",
@@ -448,6 +459,8 @@ export async function POST(request: Request) {
           : matchProfile(u.watcher)
             ? { watcher: matchProfile(u.watcher) }
             : {}),
+        // A list id Claude made up is dropped rather than failing the save.
+        ...(validListIds.has(u.move_to_list_id) ? { list_id: u.move_to_list_id } : {}),
         // Likewise for migration 0015.
         ...(u.recommended === "yes" ? { recommended: true } : {}),
         ...(u.recommended === "no" ? { recommended: false } : {}),

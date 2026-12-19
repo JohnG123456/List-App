@@ -134,6 +134,8 @@ export type ItemUpdate = {
   /** Undefined leaves these alone. */
   recommended?: boolean;
   recommend_note?: string | null;
+  /** Move it to this list, e.g. a show to Didn't like. Undefined stays put. */
+  list_id?: string;
   done: boolean | null;
 };
 
